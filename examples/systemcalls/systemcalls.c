@@ -63,17 +63,20 @@ bool do_exec(int count, ...)
  *   as second argument to the execv() command.
  *
 */
+    fflush(stdout);
     pid_t pid = fork();
 
     if (pid == -1){ return false; }
+    if (pid == 0) {
+      execv(command[0], command);
+      exit(1);    
+    }  
 
-    int exec_status = execv(command[0], command);
-
-    if (exec_status == -1) { return false;}
-
+    int status;
+    if (waitpid(pid, &status, 0) == -1) return false;
     va_end(args);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;    
 
-    return true;
 }
 
 /**
@@ -105,21 +108,30 @@ bool do_exec_redirect(const char *outputfile, int count, ...)
  *
 */
 
-    int kidpid;
-    int fd = open("outputfile", O_WRONLY|O_TRUNC|O_CREAT, 0644);
-    if (fd < 0) { perror("open"); abort(); }
-    switch (kidpid = fork()) {
-      case -1: perror("fork"); abort();
-      case 0:
-        if (dup2(fd, 1) < 0) { perror("dup2"); abort(); }
-        close(fd);
-        execvp(command[0], command); perror("execvp"); abort();
-      default:
-        close(fd);
-    /* do whatever the parent wants to do. */
-}
+    int fd = open(outputfile, O_WRONLY|O_TRUNC|O_CREAT, 0644);   
+    if (fd < 0) { va_end(args); return false; }                 
 
+    fflush(stdout);                    
+    pid_t kidpid = fork();
+    if (kidpid == -1) {
+        close(fd);
+        va_end(args);
+        return false;
+    }
+
+    if (kidpid == 0) {                  // child
+        if (dup2(fd, STDOUT_FILENO) < 0) { _exit(1); }
+        close(fd);
+        execv(command[0], command);     // 4. execv, not execvp: the assignment wants full paths
+        _exit(1);                       // only reached if execv failed
+    }
+
+    // parent
+    close(fd);
+    int status;
     va_end(args);
+    if (waitpid(kidpid, &status, 0) == -1) { return false; }   // 5. wait for the child...
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;      //    ...and pass on its result
+    /* do whatever the parent wants to do. */
 
-    return true;
 }
