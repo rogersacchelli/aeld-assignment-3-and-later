@@ -1,9 +1,9 @@
-#CC ?= $(CROSS_COMPILE)gcc
+CC ?= $(CROSS_COMPILE)gcc
 CFLAGS ?= -Wall  -g
 
-#ifneq ($(CROSS_COMPILE),)
-#CC = $(CROSS_COMPILE)gcc
-#endif
+ifneq ($(CROSS_COMPILE),)
+CC = $(CROSS_COMPILE)gcc
+endif
 
 all: aesdsocket
 default: all
